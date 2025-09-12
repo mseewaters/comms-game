@@ -4,14 +4,12 @@ export type FuncId =
   | "compliance" | "procurement" | "pmo" | "exec";
 
 export const FUNCTIONS: { id: FuncId; name: string }[] = [
-  { id: "finance", name: "Finance" },
-  { id: "ops", name: "Operations" },
   { id: "users", name: "Users" },
+  { id: "ops", name: "Product Team" },
   { id: "arch", name: "Architecture" },
   { id: "security", name: "Security" },
   { id: "compliance", name: "Compliance" },
-  { id: "procurement", name: "Procurement" },
-  { id: "pmo", name: "PMO" },
+  { id: "finance", name: "Finance" },
   { id: "exec", name: "Exec Sponsor" },
 ];
 
@@ -20,14 +18,12 @@ export type Deliverable = {
   prereqs?: string[]; // ids of other deliverables
 };
 export const DELIVERABLES: Deliverable[] = [
-  { id: "biz_case", title: "Business Case", functions: ["finance","users","exec"] },
-  { id: "value_metrics", title: "Value Metrics", functions: ["finance","users","pmo"] },
-  { id: "risk_assess", title: "Risk Assessment", functions: ["ops","security","compliance"] },
+  { id: "hld", title: "High-Level Design", functions: ["users","arch"] },
+  { id: "risk_assess", title: "Risk Assessment", functions: ["users","ops","security","compliance"] },
   { id: "arch_review", title: "Architecture Review", functions: ["ops","arch","security"] },
-  { id: "hld", title: "High-Level Design", functions: ["users","arch","pmo"] },
-  { id: "vendor_agreements", title: "Vendor Agreements", functions: ["finance","security","procurement"] },
-  { id: "estimated_costs", title: "Estimated Costs", functions: ["finance","procurement"] },
-  { id: "impl_plan", title: "Implementation Plan", functions: ["ops","users","arch","pmo"] },
+  { id: "estimated_costs", title: "Estimated Costs", functions: ["ops","finance","procurement"] },
+  { id: "impl_plan", title: "Implementation Plan", functions: ["ops","users","arch"] },
+  { id: "biz_case", title: "Business Case", functions: ["finance","users","exec"] },
 ];
 
 // Comm methods = your playable cards
@@ -41,7 +37,7 @@ export const METHODS = [
     tip:"Cross-team sync; costs 2 ticks; wide effect." },
   { id: "review",  name: "Review Board", ticks: 1, scope: "row", kind:"queue",
     tip:"Queue with retries; resolves after delay." },
-  { id: "slack",   name: "Slack/Chat", ticks: 1, scope: "cell", kind:"pubsub",
+  { id: "slack",   name: "Slack/Chat", ticks: 1, scope: "row", kind:"pubsub",
     tip:"Broadcast; only helps if subscribed." },
   { id: "cc",      name: "CC Everyone", ticks: 1, scope: "row", kind:"fanout",
     tip:"Fan-out; moves many, increases noise." },
@@ -49,17 +45,15 @@ export const METHODS = [
     tip:"Direct call; immediate; limited scale." },
 ] as const;
 
-// Probability table (success chance on d100). Keep it simple to start.
+// Probability table (success chance on d100). Encourage async communications.
 export const PROB: Record<FuncId, Record<MethodId| "meeting_row", number>> = {
-  finance:     { email:30, slack:0,  cc:25, review:100, meeting:100, meeting_row:100, walkby:100 },
-  ops:         { email:60, slack:80, cc:50, review:60,  meeting:100, meeting_row:100, walkby:100 },
-  users:       { email:55, slack:80, cc:85, review:20,  meeting:100, meeting_row:100, walkby:100 },
-  arch:        { email:10, slack:50, cc:20, review:65,  meeting:100, meeting_row:100, walkby:100 },
-  security:    { email:55, slack:0,  cc:20, review:85,  meeting:100, meeting_row:100, walkby:100 },
-  compliance:  { email:0,  slack:0,  cc:30, review:100, meeting:100, meeting_row:100, walkby:100 },
-  procurement: { email:0,  slack:0,  cc:40, review:100, meeting:80,  meeting_row:80,  walkby:100 },
-  pmo:         { email:60, slack:50, cc:25, review:60,  meeting:100, meeting_row:100, walkby:100 },
-  exec:        { email:0,  slack:0,  cc:0,  review:0,   meeting:100, meeting_row:100, walkby:60  },
+  users:       { email:75, slack:85, cc:70, review:40,  meeting:100, meeting_row:75,  walkby:100 },
+  ops:         { email:70, slack:90, cc:60, review:65,  meeting:100, meeting_row:80,  walkby:100 },
+  arch:        { email:65, slack:80, cc:50, review:75,  meeting:100, meeting_row:70,  walkby:100 },
+  security:    { email:60, slack:70, cc:45, review:85,  meeting:100, meeting_row:65,  walkby:100 },
+  compliance:  { email:50, slack:60, cc:55, review:95,  meeting:100, meeting_row:70,  walkby:100 },
+  finance:     { email:45, slack:40, cc:50, review:90,  meeting:100, meeting_row:75,  walkby:100 },
+  exec:        { email:20, slack:30, cc:25, review:30,  meeting:100, meeting_row:95,  walkby:40  },
 };
 
 // Wrenches (one active at a time). Duration in turns.

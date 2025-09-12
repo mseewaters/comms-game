@@ -5,17 +5,21 @@ import { xorshift, d100 } from "./rng";
 export type CellState = "need"|"progress"|"approved";
 export type CellKey = `${string}:${FuncId}`;
 
+export type LogEntry = {
+  t: number;
+  msg: string;
+};
+
 export type GameState = {
   seed:number;
   t:number; maxT:number; // ticks until committee
   score:number; noise:number;
   hand: string[];              // method ids
   queue: { deliverableId:string; func:FuncId|null; turns:number }[];
-  wrench?: { id:string; name:string; turns:number; effect:string };
   cells: Record<CellKey, CellState>;
   deliverables: Deliverable[];
   rand: ()=>number;
-  log: string[];
+  log: LogEntry[];
 };
 
 export function newGame(seed:number=Number(new Date().toISOString().slice(0,10).replace(/-/g,""))): GameState {
@@ -32,7 +36,7 @@ export function newGame(seed:number=Number(new Date().toISOString().slice(0,10).
     hand: ["email","meeting","review","slack","cc"], // simple fixed hand for v1
     queue: [],
     cells, deliverables,
-    rand, log: ["Welcome to Tech Capital Governance Review. Condolences."]
+    rand, log: [{ t: 0, msg: "Welcome to Tech Capital Governance Review. Condolences." }]
   };
 }
 
@@ -42,52 +46,129 @@ function isRowCleared(gs:GameState, dId:string){
   const d = gs.deliverables.find(x=>x.id===dId)!;
   return d.functions.every(f => gs.cells[`${dId}:${f}`] === "approved");
 }
+function addLog(gs:GameState, msg:string){ gs.log.push({ t: gs.t, msg }); }
 
 export function playCell(gs:GameState, methodId:string, dId:string, func:FuncId){
-  const cell = gs.cells[`${dId}:${func}`];
-  if(!cell || cell==="approved") return;
+  
+  // Handle row-scoped methods first (they don't target individual cells)
+  if(methodId==="review"){ // queue it with a small random delay
+    const delay = 1 + Math.floor(gs.rand()*2); // 1-2 turns
+    gs.queue.push({ deliverableId:dId, func:null, turns:delay });
+    gs.t += 1;
+    addLog(gs, `Submitted ${dId} to Review Board (resolves in ${delay}).`);
+    endTurn(gs); return;
+  }
 
-  // Wrench effects (examples)
-  if(gs.wrench?.effect==="freeze_finance" && func==="finance"){ gs.log.push("Finance frozen by Budget Freeze."); tick(gs,1); return; }
-  if(gs.wrench?.effect==="ops_incident" && func!=="ops" && Object.keys(gs.cells).some(k=>k.endsWith(":ops") && gs.cells[k]!=="approved")){
-    gs.log.push("Ops blocking approvals until an Ops cell is cleared."); tick(gs,1); return;
+  if(methodId==="cc"){ 
+    gs.noise += 2; 
+    gs.t += 1;
+    addLog(gs, `CC Everyone increased noise.`);
+    const d = gs.deliverables.find(x=>x.id===dId)!;
+    for(const f of d.functions){
+      const prob = PROB[f]["cc"]; 
+      const roll2 = d100(gs.rand);
+      if(gs.cells[`${dId}:${f}`] !== "approved" && roll2 <= prob) {
+        approve(gs,dId,f);
+        addLog(gs, `CC reached ${f} on ${dId}.`);
+      }
+    }
+    // Check if CC completed the deliverable and mark it to avoid duplicate
+    if(isRowCleared(gs, dId) && !gs.log.some(entry => entry.msg === `CLEARED:${dId}`)){
+      addLog(gs, `CLEARED:${dId}`);
+    }
+    endTurn(gs); return;
+  }
+
+  if(methodId==="meeting_row"){ // cross-team meeting, probabilistic now
+    const d = gs.deliverables.find(x=>x.id===dId)!;
+    const tickCost = Math.max(1, d.functions.length - 1); // function count minus 1, minimum 1
+    gs.t += tickCost;
+    
+    let anySuccess = false;
+    for(const f of d.functions){
+      const prob = PROB[f]["meeting_row"];
+      const roll = d100(gs.rand);
+      if(roll <= prob) {
+        approve(gs,dId,f);
+        anySuccess = true;
+      }
+    }
+    
+    if(anySuccess) {
+      addLog(gs, `Big Meeting made progress on ${dId} (${tickCost} ticks).`);
+    } else {
+      addLog(gs, `Big Meeting fizzled on ${dId} - everyone talked past each other.`);
+    }
+    
+    // Check if completed
+    if(isRowCleared(gs, dId) && !gs.log.some(entry => entry.msg === `CLEARED:${dId}`)){
+      addLog(gs, `CLEARED:${dId}`);
+    }
+    endTurn(gs); return;
+  }
+
+  if(methodId==="slack"){ // row-level slack
+    gs.t += 1;
+    addLog(gs, `Slack thread started for ${dId}.`);
+    const d = gs.deliverables.find(x=>x.id===dId)!;
+    for(const f of d.functions){
+      const prob = PROB[f]["slack"];
+      const roll = d100(gs.rand);
+      if(prob > 0 && roll <= prob) {
+        approve(gs,dId,f);
+        addLog(gs, `${f} responded to Slack thread.`);
+      }
+    }
+    // Check if completed
+    if(isRowCleared(gs, dId) && !gs.log.some(entry => entry.msg === `CLEARED:${dId}`)){
+      addLog(gs, `CLEARED:${dId}`);
+    }
+    endTurn(gs); return;
+  }
+
+  // Handle cell-scoped methods (they target individual cells)
+  const cell = gs.cells[`${dId}:${func}`];
+  if(!cell || cell==="approved") {
+    return;
   }
 
   const p = PROB[func][methodId as any] ?? 0;
   const roll = d100(gs.rand);
+  
   if(methodId==="meeting"){ // deterministic success unless special rule says otherwise
-    approve(gs,dId,func); gs.log.push(`Meeting moved ${func} on ${dId}.`); tick(gs,1); return;
-  }
-  if(methodId==="walkby"){ approve(gs,dId,func); gs.log.push(`Walk-by nudged ${func} on ${dId}.`); tick(gs,1); return; }
-  if(methodId==="slack" && p===0){ gs.log.push(`${func} ignored Slack.`); tick(gs,1); return; }
-
-  if(methodId==="review"){ // queue it with a small random delay
-    const delay = 1 + Math.floor(gs.rand()*2); // 1-2 turns
-    gs.queue.push({ deliverableId:dId, func:null, turns:delay });
-    gs.log.push(`Submitted ${dId} to Review Board (resolves in ${delay}).`);
-    tick(gs,1); return;
-  }
-
-  if(methodId==="cc"){ gs.noise += 2; gs.log.push(`CC Everyone increased noise.`); // fan-out: try for all mapped functions
-    const d = gs.deliverables.find(x=>x.id===dId)!;
-    for(const f of d.functions){
-      const prob = PROB[f]["cc"]; const roll2 = d100(gs.rand);
-      if(gs.cells[`${dId}:${f}`] !== "approved" && roll2 <= prob) approve(gs,dId,f);
+    approve(gs,dId,func); 
+    gs.t += 1;
+    addLog(gs, `Meeting moved ${func} on ${dId}.`); 
+    // Check if this approval completed the deliverable
+    if(isRowCleared(gs, dId) && !gs.log.some(entry => entry.msg === `CLEARED:${dId}`)){
+      addLog(gs, `CLEARED:${dId}`);
     }
-    tick(gs,1); return;
+    endTurn(gs); return;
+  }
+  if(methodId==="walkby"){ 
+    approve(gs,dId,func); 
+    gs.t += 1;
+    addLog(gs, `Walk-by nudged ${func} on ${dId}.`); 
+    // Check if this approval completed the deliverable
+    if(isRowCleared(gs, dId) && !gs.log.some(entry => entry.msg === `CLEARED:${dId}`)){
+      addLog(gs, `CLEARED:${dId}`);
+    }
+    endTurn(gs); return; 
   }
 
-  if(methodId==="meeting_row"){ // cross-team meeting, deterministic
-    const d = gs.deliverables.find(x=>x.id===dId)!;
-    for(const f of d.functions){ approve(gs,dId,f); }
-    gs.log.push(`Big Meeting cleared ${dId} across teams.`);
-    tick(gs,2); return;
+  // email default stochastic
+  gs.t += 1;
+  if(roll <= p){ 
+    approve(gs,dId,func); 
+    addLog(gs, `${methodId} worked on ${func}/${dId} (roll ${roll} ≤ ${p}).`); 
+    // Check if this approval completed the deliverable
+    if(isRowCleared(gs, dId) && !gs.log.some(entry => entry.msg === `CLEARED:${dId}`)){
+      addLog(gs, `CLEARED:${dId}`);
+    }
+  } else { 
+    addLog(gs, `${methodId} fizzled on ${func}/${dId} (roll ${roll} > ${p}).`); 
   }
-
-  // email/slack default stochastic
-  if(roll <= p){ approve(gs,dId,func); gs.log.push(`${methodId} worked on ${func}/${dId} (roll ${roll} ≤ ${p}).`); }
-  else { gs.log.push(`${methodId} fizzled on ${func}/${dId} (roll ${roll} > ${p}).`); }
-  tick(gs,1);
+  endTurn(gs);
 }
 
 export function endTurn(gs:GameState){
@@ -102,37 +183,20 @@ export function endTurn(gs:GameState){
       const p = PROB[f]["review"];
       if(gs.cells[`${d.id}:${f}`] !== "approved" && p>0) approve(gs,d.id,f);
     }
-    gs.log.push(`Review Board resolved ${d.title}.`);
+    addLog(gs, `Review Board resolved ${d.title}.`);
   }
 
-  // every 3rd turn: maybe spawn / tick wrench
-  if(gs.wrench){
-    gs.wrench.turns--; if(gs.wrench.turns<=0){ gs.log.push(`Wrench cleared: ${gs.wrench.name}.`); gs.wrench = undefined; }
-  } else if ((gs.t>0) && gs.t % 3 === 0){ maybeRollWrench(gs); }
 
   // scoring tick: small decay for time, bonus on clear
   gs.score = Math.max(0, gs.score - 2);
   // row clear bonuses
   for(const d of gs.deliverables){
-    if(isRowCleared(gs, d.id) && !gs.log.includes(`CLEARED:${d.id}`)){
-      gs.score += 50; gs.log.push(`CLEARED:${d.id}`); gs.log.push(`✅ ${d.title} approved across teams.`);
+    if(isRowCleared(gs, d.id) && !gs.log.some(entry => entry.msg === `CLEARED:${d.id}`)){
+      gs.score += 50; 
+      addLog(gs, `CLEARED:${d.id}`);
     }
   }
 }
 
-function maybeRollWrench(gs:GameState){
-  const r = WRENCHES[Math.floor(gs.rand()*WRENCHES.length)];
-  // One-at-a-time rules
-  if(r.effect==="pivot_ai"){
-    // add a new deliverable mid-run
-    const d = { id:"ai_wp", title:"AI Strategy Whitepaper", functions:["arch","security","pmo"] as FuncId[] };
-    gs.deliverables.push(d);
-    for(const f of d.functions){ gs.cells[`${d.id}:${f}`] = "need"; }
-    gs.log.push(`⚠ Wrench: ${r.name} — New deliverable added.`);
-    return;
-  }
-  gs.wrench = { id:r.id, name:r.name, turns:r.duration, effect:r.effect };
-  gs.log.push(`⚠ Wrench: ${r.name} active for ${r.duration} turns.`);
-}
 
 function tick(gs:GameState, n:number){ gs.t += n; endTurn(gs); }

@@ -1,12 +1,9 @@
-import { createApp } from 'vue'
-import { createPinia } from 'pinia'
-import App from './App.vue'
-import router from './router'
-import './assets/main.css'
+import { createApp } from "vue";
+import App from "./App.vue";
+import "./style.css";
 
-const app = createApp(App)
+// Optional: prevent browser from opening dragged text as a file
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => e.preventDefault());
 
-app.use(createPinia())
-app.use(router)
-
-app.mount('#app')
+createApp(App).mount("#app");
