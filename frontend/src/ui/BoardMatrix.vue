@@ -34,7 +34,7 @@ import Cell from "./Cell.vue";
 import { FUNCTIONS } from "../game/config";
 import { computed } from "vue";
 
-const props = defineProps<{ gs:any; selected:string }>();
+const props = defineProps<{ gs:any; selected:string; gameOver:boolean }>();
 const emit = defineEmits<{
   (e:'playCell', p:{ dId:string; func:string }): void;
   (e:'playRow',  p:{ dId:string }): void;
@@ -46,8 +46,8 @@ const funcs = FUNCTIONS;
 const ROW_METHODS = new Set(["meeting_row","review","cc","slack"]);
 const CELL_METHODS = new Set(["email","meeting","walkby"]);
 
-const canPlayRow  = computed(()=> ROW_METHODS.has(props.selected));
-const canPlayCell = computed(()=> CELL_METHODS.has(props.selected));
+const canPlayRow  = computed(()=> ROW_METHODS.has(props.selected) && !props.gameOver);
+const canPlayCell = computed(()=> CELL_METHODS.has(props.selected) && !props.gameOver);
 
 function state(dId:string,fId:string){ return props.gs.cells[`${dId}:${fId}`] ?? "inactive"; }
 function required(dId:string){ const d=props.gs.deliverables.find((x:any)=>x.id===dId)!; return d.functions.length; }

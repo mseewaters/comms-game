@@ -14,6 +14,7 @@ export type GameState = {
   seed:number;
   t:number; maxT:number; // ticks until committee
   score:number; noise:number;
+  gameOver: boolean;
   hand: string[];              // method ids
   queue: { deliverableId:string; func:FuncId|null; turns:number }[];
   cells: Record<CellKey, CellState>;
@@ -32,7 +33,7 @@ export function newGame(seed:number=Number(new Date().toISOString().slice(0,10).
     }
   }
   return {
-    seed, t:0, maxT:10, score:0, noise:0,
+    seed, t:0, maxT:10, score:0, noise:0, gameOver: false,
     hand: ["email","meeting","review","slack","cc"], // simple fixed hand for v1
     queue: [],
     cells, deliverables,
@@ -47,15 +48,21 @@ function isRowCleared(gs:GameState, dId:string){
   return d.functions.every(f => gs.cells[`${dId}:${f}`] === "approved");
 }
 function addLog(gs:GameState, msg:string){ gs.log.push({ t: gs.t, msg }); }
+function getDeliverableTitle(dId:string){ 
+  const deliverable = DELIVERABLES.find(d => d.id === dId);
+  return deliverable ? deliverable.title : dId;
+}
 
 export function playCell(gs:GameState, methodId:string, dId:string, func:FuncId){
+  // Don't allow actions if game is over
+  if (gs.gameOver) return;
   
   // Handle row-scoped methods first (they don't target individual cells)
   if(methodId==="review"){ // queue it with a small random delay
-    const delay = 1 + Math.floor(gs.rand()*2); // 1-2 turns
+    const delay = 1 + Math.floor(gs.rand()*3); // 1-3 turns
     gs.queue.push({ deliverableId:dId, func:null, turns:delay });
     gs.t += 1;
-    addLog(gs, `Submitted ${dId} to Review Board (resolves in ${delay}).`);
+    addLog(gs, `Submitted ${getDeliverableTitle(dId)} to Review Board (resolves in ${delay}).`);
     endTurn(gs); return;
   }
 
@@ -69,7 +76,7 @@ export function playCell(gs:GameState, methodId:string, dId:string, func:FuncId)
       const roll2 = d100(gs.rand);
       if(gs.cells[`${dId}:${f}`] !== "approved" && roll2 <= prob) {
         approve(gs,dId,f);
-        addLog(gs, `CC reached ${f} on ${dId}.`);
+        addLog(gs, `CC reached ${f} on ${getDeliverableTitle(dId)}.`);
       }
     }
     // Check if CC completed the deliverable and mark it to avoid duplicate
@@ -95,9 +102,9 @@ export function playCell(gs:GameState, methodId:string, dId:string, func:FuncId)
     }
     
     if(anySuccess) {
-      addLog(gs, `Big Meeting made progress on ${dId} (${tickCost} ticks).`);
+      addLog(gs, `Big Meeting made progress on ${getDeliverableTitle(dId)} (${tickCost} turns).`);
     } else {
-      addLog(gs, `Big Meeting fizzled on ${dId} - everyone talked past each other.`);
+      addLog(gs, `Big Meeting fizzled on ${getDeliverableTitle(dId)} - everyone talked past each other.`);
     }
     
     // Check if completed
@@ -109,14 +116,14 @@ export function playCell(gs:GameState, methodId:string, dId:string, func:FuncId)
 
   if(methodId==="slack"){ // row-level slack
     gs.t += 1;
-    addLog(gs, `Slack thread started for ${dId}.`);
+    addLog(gs, `Teams thread started for ${getDeliverableTitle(dId)}.`);
     const d = gs.deliverables.find(x=>x.id===dId)!;
     for(const f of d.functions){
       const prob = PROB[f]["slack"];
       const roll = d100(gs.rand);
       if(prob > 0 && roll <= prob) {
         approve(gs,dId,f);
-        addLog(gs, `${f} responded to Slack thread.`);
+        addLog(gs, `${f} responded to Teams thread.`);
       }
     }
     // Check if completed
@@ -138,7 +145,7 @@ export function playCell(gs:GameState, methodId:string, dId:string, func:FuncId)
   if(methodId==="meeting"){ // deterministic success unless special rule says otherwise
     approve(gs,dId,func); 
     gs.t += 1;
-    addLog(gs, `Meeting moved ${func} on ${dId}.`); 
+    addLog(gs, `Meeting moved ${func} on ${getDeliverableTitle(dId)}.`); 
     // Check if this approval completed the deliverable
     if(isRowCleared(gs, dId) && !gs.log.some(entry => entry.msg === `CLEARED:${dId}`)){
       addLog(gs, `CLEARED:${dId}`);
@@ -148,7 +155,7 @@ export function playCell(gs:GameState, methodId:string, dId:string, func:FuncId)
   if(methodId==="walkby"){ 
     approve(gs,dId,func); 
     gs.t += 1;
-    addLog(gs, `Walk-by nudged ${func} on ${dId}.`); 
+    addLog(gs, `Walk-by nudged ${func} on ${getDeliverableTitle(dId)}.`); 
     // Check if this approval completed the deliverable
     if(isRowCleared(gs, dId) && !gs.log.some(entry => entry.msg === `CLEARED:${dId}`)){
       addLog(gs, `CLEARED:${dId}`);
@@ -160,13 +167,13 @@ export function playCell(gs:GameState, methodId:string, dId:string, func:FuncId)
   gs.t += 1;
   if(roll <= p){ 
     approve(gs,dId,func); 
-    addLog(gs, `${methodId} worked on ${func}/${dId} (roll ${roll} ≤ ${p}).`); 
+    addLog(gs, `${methodId} worked on ${func}/${getDeliverableTitle(dId)} (roll ${roll} ≤ ${p}).`); 
     // Check if this approval completed the deliverable
     if(isRowCleared(gs, dId) && !gs.log.some(entry => entry.msg === `CLEARED:${dId}`)){
       addLog(gs, `CLEARED:${dId}`);
     }
   } else { 
-    addLog(gs, `${methodId} fizzled on ${func}/${dId} (roll ${roll} > ${p}).`); 
+    addLog(gs, `${methodId} fizzled on ${func}/${getDeliverableTitle(dId)} (roll ${roll} > ${p}).`); 
   }
   endTurn(gs);
 }
@@ -186,7 +193,6 @@ export function endTurn(gs:GameState){
     addLog(gs, `Review Board resolved ${d.title}.`);
   }
 
-
   // scoring tick: small decay for time, bonus on clear
   gs.score = Math.max(0, gs.score - 2);
   // row clear bonuses
@@ -194,6 +200,28 @@ export function endTurn(gs:GameState){
     if(isRowCleared(gs, d.id) && !gs.log.some(entry => entry.msg === `CLEARED:${d.id}`)){
       gs.score += 50; 
       addLog(gs, `CLEARED:${d.id}`);
+    }
+  }
+  
+  // Check for victory/game over conditions after processing everything
+  if (!gs.gameOver) {
+    const clearedCount = gs.deliverables.filter(d => isRowCleared(gs, d.id)).length;
+    const totalCount = gs.deliverables.length;
+    
+    // Debug logging
+    const clearedNames = gs.deliverables.filter(d => isRowCleared(gs, d.id)).map(d => d.id);
+    console.log(`DEBUG: Turn ${gs.t}, Cleared: ${clearedCount}/${totalCount} [${clearedNames.join(', ')}]`);
+    
+    if (clearedCount === totalCount) {
+      gs.gameOver = true;
+      if (gs.t >= gs.maxT) {
+        addLog(gs, `🎉 VICTORY! All deliverables approved on the final turn! Tech Capital Governance Review accepts your proposal!`);
+      } else {
+        addLog(gs, `🎉 VICTORY! All deliverables approved with time to spare. Tech Capital Governance Review accepts your proposal!`);
+      }
+    } else if (gs.t >= gs.maxT) {
+      gs.gameOver = true;
+      addLog(gs, `❌ GAME OVER: Time's up! Only ${clearedCount}/${totalCount} deliverables approved. Your proposal was rejected by Tech Capital Governance Review due to insufficient preparation.`);
     }
   }
 }

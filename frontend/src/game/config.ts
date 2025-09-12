@@ -21,7 +21,7 @@ export const DELIVERABLES: Deliverable[] = [
   { id: "hld", title: "High-Level Design", functions: ["users","arch"] },
   { id: "risk_assess", title: "Risk Assessment", functions: ["users","ops","security","compliance"] },
   { id: "arch_review", title: "Architecture Review", functions: ["ops","arch","security"] },
-  { id: "estimated_costs", title: "Estimated Costs", functions: ["ops","finance","procurement"] },
+  { id: "estimated_costs", title: "Estimated Costs", functions: ["ops","finance"] },
   { id: "impl_plan", title: "Implementation Plan", functions: ["ops","users","arch"] },
   { id: "biz_case", title: "Business Case", functions: ["finance","users","exec"] },
 ];
@@ -47,9 +47,9 @@ export const METHODS = [
 
 // Probability table (success chance on d100). Encourage async communications.
 export const PROB: Record<FuncId, Record<MethodId| "meeting_row", number>> = {
-  users:       { email:75, slack:85, cc:70, review:40,  meeting:100, meeting_row:75,  walkby:100 },
+  users:       { email:75, slack:85, cc:70, review:25,  meeting:100, meeting_row:75,  walkby:100 },
   ops:         { email:70, slack:90, cc:60, review:65,  meeting:100, meeting_row:80,  walkby:100 },
-  arch:        { email:65, slack:80, cc:50, review:75,  meeting:100, meeting_row:70,  walkby:100 },
+  arch:        { email:65, slack:80, cc:50, review:90,  meeting:100, meeting_row:70,  walkby:100 },
   security:    { email:60, slack:70, cc:45, review:85,  meeting:100, meeting_row:65,  walkby:100 },
   compliance:  { email:50, slack:60, cc:55, review:95,  meeting:100, meeting_row:70,  walkby:100 },
   finance:     { email:45, slack:40, cc:50, review:90,  meeting:100, meeting_row:75,  walkby:100 },

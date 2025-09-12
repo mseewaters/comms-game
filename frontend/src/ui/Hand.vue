@@ -4,23 +4,25 @@
       v-for="c in cards"
       :key="c"
       class="card"
-      :class="{ selected: c === modelValue }"
+      :class="{ selected: c === modelValue, disabled: gameOver }"
       @click="onSelect(c)"
       :title="tips[c] || ''"
+      :disabled="gameOver"
     >
       {{ labels[c] || c }}
     </button>
-    <button v-if="modelValue" class="card clear" @click="$emit('update:modelValue','')" title="Deselect card">
+    <button v-if="modelValue && !gameOver" class="card clear" @click="$emit('update:modelValue','')" title="Deselect card">
       ✕ Clear
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ cards: string[]; modelValue: string }>();
+const props = defineProps<{ cards: string[]; modelValue: string; gameOver: boolean }>();
 const emit = defineEmits<{ (e:'update:modelValue', v:string):void }>();
 
 function onSelect(id:string){
+  if (props.gameOver) return;
   emit('update:modelValue', props.modelValue === id ? '' : id);
 }
 
@@ -45,4 +47,5 @@ const tips: Record<string,string> = {
 .card { background: var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
 .card.selected { outline:2px solid var(--accent); }
 .card.clear { background:#2a1a1a; border-color:#4a2a2a; }
+.card.disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

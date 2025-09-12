@@ -34,8 +34,8 @@ button {
 button:hover { outline: 1px dashed var(--accent); }
 
 /* ====== Layout helpers ====== */
-.wrap { display: grid; grid-template-rows: auto 1fr auto auto; height: 100vh; }
-.main { display: grid; grid-template-columns: 1fr 300px; gap: 12px; padding: 12px; overflow: hidden; height: 100%; }
+.wrap { display: grid; grid-template-rows: auto auto auto 75vh; height: 100vh; }
+.main { display: grid; grid-template-columns: 1fr 300px; gap: 12px; padding: 12px; overflow: hidden; height: 100%; min-height: 0; }
 
 /* ====== Panels ====== */
 header.hud {
@@ -48,6 +48,7 @@ aside.rail {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
   gap: 12px;
 }
 
@@ -107,9 +108,9 @@ table.matrix {
 }
 .instructions p {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 1.2rem;
   color: var(--muted);
-  text-align: center;
+  text-align: left;
 }
 
 /* ====== Hand (cards) ====== */

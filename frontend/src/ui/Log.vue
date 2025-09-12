@@ -32,9 +32,9 @@ function pretty(msg:string){
 </script>
 
 <style scoped>
-.log { display:flex; flex-direction:column; gap:6px; flex:1; overflow:auto; min-height:0; }
+.log { display:flex; flex-direction:column; gap:6px; flex:1; overflow:hidden; min-height:0; }
 .head { font-weight:700; opacity:.8; }
-ol { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; }
+ol { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; overflow-y:auto; flex:1; }
 li { display:grid; grid-template-columns: 56px 1fr; gap:8px; align-items:start; }
 .t { color:#7a8a9a; font-variant-numeric: tabular-nums; }
 .msg { color:#dbe7f3; }
